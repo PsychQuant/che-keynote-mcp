@@ -1,6 +1,5 @@
 // ScaffoldTests.swift — che-keynote-mcp task 1.1: the package scaffold
-// builds and the server shell initializes with an empty tool registry
-// (25 tools land in the tool-surface tasks; count pinned there).
+// builds and the server initializes (tool count pinned in ToolSurfaceTests).
 
 import XCTest
 @testable import CheKeynoteMCP

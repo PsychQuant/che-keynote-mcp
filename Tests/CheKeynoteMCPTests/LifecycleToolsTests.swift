@@ -34,6 +34,18 @@ final class LifecycleToolsTests: XCTestCase {
         XCTAssertTrue(script.contains("open"))
     }
 
+    // Saving to a path renames the document, so the script finds it again by
+    // id and returns the name it has now.
+    func testSaveToAPathReturnsTheNewName() {
+        let script = KeynoteScripts.savePresentation(documentName: "Untitled", path: "/tmp/Deck.key")
+        XCTAssertTrue(script.contains("set documentId to id of document \"Untitled\""))
+        XCTAssertTrue(script.contains("save document id documentId in (POSIX file \"/tmp/Deck.key\")"))
+        XCTAssertTrue(script.contains("return name of document id documentId"))
+        let inPlace = KeynoteScripts.savePresentation(documentName: "Deck.key", path: nil)
+        XCTAssertTrue(inPlace.contains("save document \"Deck.key\""))
+        XCTAssertFalse(inPlace.contains("POSIX file"))
+    }
+
     func testGetPresentationInfoScriptQueriesCoreProperties() {
         let script = KeynoteScripts.presentationInfo(documentName: "Deck.key")
         for token in ["name", "count of slides", "tell document \(KeynoteController.quoted("Deck.key"))"] {

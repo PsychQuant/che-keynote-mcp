@@ -125,9 +125,9 @@ extension KeynoteMCPServer {
     }
 
     /// Whole-deck export runs the export script directly. Single-slide export
-    /// wraps it in the skipped-toggle sequence; the saved states are restored
-    /// in a defer so even a failing export never leaves the deck's skipped
-    /// flags mutated (spec scenario "single-slide export via skipped toggle").
+    /// goes through `KeynoteController.exportSingleSlide`, which puts the
+    /// skipped states back even when the export fails (spec scenario
+    /// "single-slide export via skipped toggle").
     private func exportWithOptionalSingleSlide(
         documentName: String, outputPath: String, singleSlide: Int?, exportScript: String
     ) async throws -> CallTool.Result {
@@ -135,26 +135,7 @@ extension KeynoteMCPServer {
             try await controller.run(exportScript)
             return ToolResponse.ok(["output_path": outputPath, "scope": "all_slides"])
         }
-        let statesDescriptor = try await controller.run(KeynoteScripts.readSkippedStates(documentName: documentName))
-        var saved: [Bool] = []
-        if statesDescriptor.numberOfItems > 0 {
-            for k in 1...statesDescriptor.numberOfItems {
-                saved.append(statesDescriptor.atIndex(k)?.booleanValue ?? false)
-            }
-        }
-        guard keep >= 1, keep <= saved.count else {
-            return ToolResponse.error("slide_index \(keep) 超出範圍（簡報共 \(saved.count) 張）")
-        }
-        try await controller.run(KeynoteScripts.skipAllExcept(documentName: documentName, keepIndex: keep, slideCount: saved.count))
-        do {
-            try await controller.run(exportScript)
-        } catch {
-            // Restore before surfacing the export failure — never leave the
-            // deck with mutated skipped flags.
-            _ = try? await controller.run(KeynoteScripts.restoreSkippedStates(documentName: documentName, states: saved))
-            throw error
-        }
-        try await controller.run(KeynoteScripts.restoreSkippedStates(documentName: documentName, states: saved))
+        try await controller.exportSingleSlide(keep, documentName: documentName, exportScript: exportScript)
         return ToolResponse.ok(["output_path": outputPath, "scope": "slide_\(keep)"])
     }
 }

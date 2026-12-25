@@ -12,10 +12,19 @@ final class ErrorMappingTests: XCTestCase {
     }
 
     func testPrivilegeErrorNumbersMapToPermissionDenied() {
-        for number in [-1743, -1719, -10004] {
+        for number in [-1743, -10004] {
             let mapped = KeynoteController.map(errorDict: dict(number: number, message: "whatever"))
             XCTAssertEqual(mapped, .permissionDenied, "error \(number) must map to permissionDenied")
         }
+    }
+
+    // -1719 is errAEIllegalIndex: asking for a slide past the end of the deck
+    // must not send the user to System Settings.
+    func testInvalidIndexIsNotAPermissionProblem() {
+        let mapped = KeynoteController.map(errorDict: dict(number: -1719, message: "Can't get slide 99. Invalid index."))
+        XCTAssertEqual(mapped, .scriptError(number: -1719, message: "Can't get slide 99. Invalid index."))
+        let denied = KeynoteController.map(errorDict: dict(number: -1719, message: "CheKeynoteMCP is not allowed assistive access."))
+        XCTAssertEqual(denied, .permissionDenied)
     }
 
     func testNotAllowedMessageMapsToPermissionDenied() {
