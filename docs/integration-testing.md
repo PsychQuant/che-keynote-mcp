@@ -1,6 +1,6 @@
 # Integration testing against real Keynote — why it needs a human
 
-The unit suite (40 tests) runs anywhere and gates every build. The
+The unit suite runs anywhere and gates every build. The
 **integration tier** (design D7) drives real Keynote 15.3 end-to-end and is
 env-gated (`RUN_KEYNOTE_INTEGRATION=1`) because it cannot run headlessly:
 **macOS 26 TCC requires a human at the machine to click "Allow" on the
@@ -81,8 +81,9 @@ non-app-bundle CLI (`-10814`).
 
 ## Running the full end-to-end verification (maintainer, at the machine)
 
-With the grant in place, `scripts/integration-driver.swift` replays all three
-spec scenarios (`KeynoteIntegrationTests`) by driving the **signed** binary over
+With the grant in place, `scripts/integration-driver.swift` replays the three
+spec scenarios (`KeynoteIntegrationTests`), and a fourth that covers the remaining
+tools, by driving the **signed** binary over
 MCP stdio — the true production TCC surface:
 
 ```bash
@@ -91,11 +92,13 @@ swift scripts/integration-driver.swift .build/release/CheKeynoteMCP
 
 Keynote opens, the driver builds a 3-slide deck (with the adversarial title
 `He said "quit" \ 換行 🎉`), reads it back, exports a 3-page PDF, runs the
-single-slide skipped-state restore, and the pipelined concurrency check.
+single-slide skipped-state restore, the pipelined concurrency check, and then
+the tools those leave out (body, text items, image, notes, slide order, PNG
+export, reopening a saved file, and a two-second slideshow).
 Expected tail:
 
 ```
-ALL 3 SCENARIOS PASSED against real Keynote
+ALL 4 SCENARIOS PASSED against real Keynote
 ```
 
 Record the grant + the pass in the release notes / CHANGELOG for v0.1.0 (spec

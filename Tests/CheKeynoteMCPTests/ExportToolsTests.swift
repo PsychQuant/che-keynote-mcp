@@ -30,6 +30,9 @@ final class ExportToolsTests: XCTestCase {
         XCTAssertTrue(toggle.contains("set skipped of slide 1 to true"))
         XCTAssertFalse(toggle.contains("set skipped of slide 3 to true"))
 
+        let first = toggle.components(separatedBy: "\n").first { $0.contains("set skipped") } ?? ""
+        XCTAssertTrue(first.contains("slide 3 to false"), "the kept slide is shown before the others are skipped")
+
         let restore = KeynoteScripts.restoreSkippedStates(documentName: "D", states: saved)
         XCTAssertTrue(restore.contains("set skipped of slide 1 to false"))
         XCTAssertTrue(restore.contains("set skipped of slide 2 to true"),

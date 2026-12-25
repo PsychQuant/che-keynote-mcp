@@ -54,7 +54,7 @@ final class KeynoteIntegrationTests: XCTestCase {
         let server = await KeynoteMCPServer()
 
         let created = try await call(server, "create_presentation", [:])
-        let doc = try XCTUnwrap(created["document_name"] as? String)
+        var doc = try XCTUnwrap(created["document_name"] as? String)
 
         // A fresh Keynote document starts with one title slide; add 2 more
         // and drive titles/bodies through the content tools.
@@ -79,9 +79,11 @@ final class KeynoteIntegrationTests: XCTestCase {
                        "adversarial title must round-trip exactly through real Keynote")
 
         let keyPath = dir.appendingPathComponent("e2e.key").path
-        try await call(server, "save_presentation", [
+        let saved = try await call(server, "save_presentation", [
             "document_name": .string(doc), "path": .string(keyPath),
         ])
+        // Keynote renames a document after its file.
+        doc = try XCTUnwrap(saved["document_name"] as? String)
         XCTAssertTrue(FileManager.default.fileExists(atPath: keyPath), ".key must exist after save")
 
         let pdfPath = dir.appendingPathComponent("e2e.pdf").path

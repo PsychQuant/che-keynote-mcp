@@ -1,6 +1,6 @@
 // integration-driver.swift — drives the SIGNED CheKeynoteMCP binary over MCP
 // stdio JSON-RPC and replays the three KeynoteIntegrationTests scenarios
-// against real Keynote.
+// against real Keynote, then a fourth one that calls the tools those leave out.
 //
 // Why this exists (macOS 26 TCC): `swift test` runs the suite inside xctest,
 // which carries its own CFBundleIdentifier (com.apple.dt.xctest.tool) and
@@ -165,7 +165,7 @@ final class MCPDriver {
     }
 }
 
-// MARK: - Scenarios (mirror Tests/CheKeynoteMCPTests/KeynoteIntegrationTests.swift)
+// MARK: - Scenarios (1–3 mirror Tests/CheKeynoteMCPTests/KeynoteIntegrationTests.swift)
 
 let arguments = CommandLine.arguments
 guard arguments.count == 2 else {
@@ -187,10 +187,10 @@ let adversarialTitle = "He said \"quit\" \\ 換行 🎉"
 
 // Scenario 1 — end-to-end deck authoring (spec: create → 3 slides →
 // adversarial readback → save → 3-page PDF export).
-print("\n[1/3] end-to-end deck authoring")
+print("\n[1/4] end-to-end deck authoring")
 do {
     let created = try driver.call("create_presentation")
-    let doc = created["document_name"] as? String ?? ""
+    var doc = created["document_name"] as? String ?? ""
     check(!doc.isEmpty, "create_presentation returns document_name")
 
     try driver.call("add_slide", ["document_name": doc])
@@ -207,7 +207,11 @@ do {
     checkEqual(info["title"] as? String, adversarialTitle, "adversarial title round-trips")
 
     let keyPath = scratch.appendingPathComponent("e2e.key").path
-    try driver.call("save_presentation", ["document_name": doc, "path": keyPath])
+    // Keynote renames a document after its file, so go on with the new name.
+    let saved = try driver.call("save_presentation", ["document_name": doc, "path": keyPath])
+    doc = saved["document_name"] as? String ?? doc
+    let open = try driver.call("list_presentations")["presentations"] as? [String] ?? []
+    check(open.contains(doc), "save_presentation returns a name that finds the document (got: \(doc), open: \(open))")
     check(FileManager.default.fileExists(atPath: keyPath), ".key exists after save")
 
     let pdfPath = scratch.appendingPathComponent("e2e.pdf").path
@@ -220,7 +224,7 @@ do {
 
 // Scenario 2 — single-slide export restores skipped states (spec: 5-slide
 // deck, slide 2 pre-skipped, export slide 3 → 1 page + exact restore).
-print("\n[2/3] single-slide export restores skipped states")
+print("\n[2/4] single-slide export restores skipped states")
 do {
     let created = try driver.call("create_presentation")
     let doc = created["document_name"] as? String ?? ""
@@ -250,7 +254,7 @@ do {
 
 // Scenario 3 — pipelined calls do not interleave (spec: two concurrent
 // title writes both land; the KeynoteController actor serializes).
-print("\n[3/3] pipelined concurrent calls do not interleave")
+print("\n[3/4] pipelined concurrent calls do not interleave")
 do {
     let created = try driver.call("create_presentation")
     let doc = created["document_name"] as? String ?? ""
@@ -269,10 +273,75 @@ do {
     try driver.call("close_presentation", ["document_name": doc, "discard_changes": true])
 }
 
+// Scenario 4 — every tool the first three leave out, on one deck.
+print("\n[4/4] remaining tools: body, text items, image, notes, slide order, images, reopen, slideshow")
+do {
+    let created = try driver.call("create_presentation")
+    var doc = created["document_name"] as? String ?? ""
+    let second = try driver.call("add_slide", ["document_name": doc])
+    checkEqual(second["slide_index"] as? Int, 2, "add_slide returns the new slide's number")
+
+    try driver.call("set_slide_title", ["document_name": doc, "slide_index": 2, "title": "第二張"])
+    try driver.call("set_slide_body", ["document_name": doc, "slide_index": 2, "body": "第一行\n第二行"])
+    let added = try driver.call("add_text_item", ["document_name": doc, "slide_index": 2, "text": "新的文字框"])
+    var items = try driver.call("list_text_items", ["document_name": doc, "slide_index": 2])["text_items"] as? [String] ?? []
+    checkEqual(items.count, added["text_item_count"] as? Int ?? -1, "list_text_items agrees with add_text_item's count")
+    check(items.contains("第一行\n第二行"), "body text reads back (got: \(items))")
+    let position = (items.firstIndex(of: "新的文字框") ?? -1) + 1
+    check(position > 0, "added text item is listed")
+    try driver.call("set_text_item", ["document_name": doc, "slide_index": 2, "item_index": max(position, 1), "text": "改過的文字框"])
+    items = try driver.call("list_text_items", ["document_name": doc, "slide_index": 2])["text_items"] as? [String] ?? []
+    check(items.contains("改過的文字框") && !items.contains("新的文字框"), "set_text_item changes that item")
+
+    let png = scratch.appendingPathComponent("dot.png")
+    try Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!.write(to: png)
+    let image = try driver.call("add_image", ["document_name": doc, "slide_index": 2, "path": png.path])
+    checkEqual(image["image_count"] as? Int, 1, "add_image adds one image")
+
+    try driver.call("set_presenter_notes", ["document_name": doc, "slide_index": 2, "notes": "備忘 \"引號\""])
+    checkEqual(try driver.call("get_presenter_notes", ["document_name": doc, "slide_index": 2])["notes"] as? String,
+               "備忘 \"引號\"", "presenter notes read back")
+
+    let copy = try driver.call("duplicate_slide", ["document_name": doc, "slide_index": 2])
+    checkEqual(copy["slide_index"] as? Int, 3, "duplicate_slide returns the copy's number")
+    try driver.call("set_slide_title", ["document_name": doc, "slide_index": 3, "title": "第三張"])
+    try driver.call("move_slide", ["document_name": doc, "slide_index": 3, "before_index": 1])
+    func titles() throws -> [String] {
+        let rows = try driver.call("list_slides", ["document_name": doc])["slides"] as? [[String: Any]] ?? []
+        return rows.map { $0["title"] as? String ?? "" }
+    }
+    checkEqual(try titles().first, "第三張", "move_slide puts the slide first")
+    try driver.call("delete_slide", ["document_name": doc, "slide_index": 1])
+    checkEqual(try titles().last, "第二張", "delete_slide removes only that slide")
+    checkEqual(try driver.call("get_presentation_info", ["document_name": doc])["slide_count"] as? Int, 2, "slide count")
+
+    let missing = try driver.call("get_slide_info", ["document_name": doc, "slide_index": 99], expectError: true)
+    let message = missing["error"] as? String ?? ""
+    check(!message.isEmpty && !message.contains("permission"), "a slide past the end is not reported as a permission problem (got: \(message))")
+
+    let imagesPath = scratch.appendingPathComponent("images").path
+    try driver.call("export_images", ["document_name": doc, "output_path": imagesPath])
+    let exported = (try? FileManager.default.contentsOfDirectory(atPath: imagesPath)) ?? []
+    checkEqual(exported.filter { $0.lowercased().hasSuffix(".png") }.count, 2, "export_images writes one PNG per slide")
+
+    let keyPath = scratch.appendingPathComponent("reopen.key").path
+    doc = try driver.call("save_presentation", ["document_name": doc, "path": keyPath])["document_name"] as? String ?? doc
+    try driver.call("set_slide_title", ["document_name": doc, "slide_index": 1, "title": "原地儲存"])
+    try driver.call("save_presentation", ["document_name": doc])
+    try driver.call("close_presentation", ["document_name": doc, "discard_changes": true])
+    doc = try driver.call("open_presentation", ["path": keyPath])["document_name"] as? String ?? ""
+    checkEqual(try titles().first, "原地儲存", "reopened file has the title that was saved in place")
+
+    try driver.call("start_slideshow", ["document_name": doc])
+    Thread.sleep(forTimeInterval: 2)
+    try driver.call("stop_slideshow")
+    try driver.call("close_presentation", ["document_name": doc, "discard_changes": true])
+}
+
 driver.shutdown()
 
 if failures == 0 {
-    print("\nALL 3 SCENARIOS PASSED against real Keynote")
+    print("\nALL 4 SCENARIOS PASSED against real Keynote")
     exit(0)
 } else {
     print("\n\(failures) assertion(s) FAILED")

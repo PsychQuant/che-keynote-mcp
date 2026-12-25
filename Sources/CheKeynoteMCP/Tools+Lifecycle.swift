@@ -29,7 +29,7 @@ extension KeynoteMCPServer {
         ),
         Tool(
             name: "save_presentation",
-            description: "儲存簡報。首次儲存新簡報必須給 path（.key）；已有檔案的簡報省略 path 原地儲存。",
+            description: "儲存簡報。首次儲存新簡報必須給 path（.key）；已有檔案的簡報省略 path 原地儲存。給 path 時簡報會改用檔名當名稱，後續操作請用回傳的 document_name。",
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([
@@ -89,8 +89,8 @@ extension KeynoteMCPServer {
             case "save_presentation":
                 guard let doc = args["document_name"]?.stringValue else { return ToolResponse.error("missing parameter: document_name") }
                 let path = args["path"]?.stringValue
-                try await controller.run(KeynoteScripts.savePresentation(documentName: doc, path: path))
-                return ToolResponse.ok(["document_name": doc, "saved": true])
+                let name = try await controller.run(KeynoteScripts.savePresentation(documentName: doc, path: path))
+                return ToolResponse.ok(["document_name": name.stringValue ?? doc, "saved": true])
 
             case "close_presentation":
                 guard let doc = args["document_name"]?.stringValue else { return ToolResponse.error("missing parameter: document_name") }

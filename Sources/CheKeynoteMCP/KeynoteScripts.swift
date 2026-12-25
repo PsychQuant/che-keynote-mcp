@@ -42,14 +42,23 @@ enum KeynoteScripts {
         """
     }
 
+    /// Returns the document's name after saving: Keynote names a document after
+    /// its file, so saving to a path renames it and the old name no longer
+    /// finds it. The document's id does not change, so it is addressed by id.
     static func savePresentation(documentName: String, path: String?) -> String {
-        let save = path.map {
-            "save document \(KeynoteController.quoted(documentName)) in (POSIX file \(KeynoteController.quoted($0)))"
-        } ?? "save document \(KeynoteController.quoted(documentName))"
+        guard let path else {
+            return """
+            tell application "Keynote"
+                save document \(KeynoteController.quoted(documentName))
+                return \(KeynoteController.quoted(documentName))
+            end tell
+            """
+        }
         return """
         tell application "Keynote"
-            \(save)
-            return "saved"
+            set documentId to id of document \(KeynoteController.quoted(documentName))
+            save document id documentId in (POSIX file \(KeynoteController.quoted(path)))
+            return name of document id documentId
         end tell
         """
     }
@@ -319,9 +328,11 @@ extension KeynoteScripts {
         """
     }
 
-    /// Single-slide export step 1: skip every slide except keepIndex.
+    /// Single-slide export step 1: skip every slide except keepIndex. The kept
+    /// slide comes first, so the deck never has all of its slides skipped.
     static func skipAllExcept(documentName: String, keepIndex: Int, slideCount: Int) -> String {
-        let lines = (1...slideCount).map { i in
+        let others = (1...slideCount).filter { $0 != keepIndex }
+        let lines = ([keepIndex] + others).map { i in
             "        set skipped of slide \(i) to \(i == keepIndex ? "false" : "true")"
         }.joined(separator: "\n")
         return """

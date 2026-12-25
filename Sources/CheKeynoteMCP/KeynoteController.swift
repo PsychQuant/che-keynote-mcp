@@ -8,6 +8,7 @@ enum KeynoteError: Error, LocalizedError, Equatable {
     case keynoteNotAvailable
     case permissionDenied
     case scriptError(number: Int, message: String)
+    case slideOutOfRange(index: Int, count: Int)
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +20,8 @@ enum KeynoteError: Error, LocalizedError, Equatable {
                 + "Privacy & Security → Automation → CheKeynoteMCP → Keynote, then retry."
         case .scriptError(let number, let message):
             return "AppleScript error \(number): \(message)"
+        case .slideOutOfRange(let index, let count):
+            return "slide_index \(index) 超出範圍（簡報共 \(count) 張）"
         }
     }
 }
@@ -69,17 +72,41 @@ actor KeynoteController {
         return result
     }
 
+    /// Exports one slide: skips the others, exports, and puts the saved
+    /// skipped states back, also when the export fails. One actor method with
+    /// no suspension point, so no other tool call can run in between and save
+    /// (or change) the temporary states.
+    func exportSingleSlide(_ keep: Int, documentName: String, exportScript: String) throws {
+        let states = try run(KeynoteScripts.readSkippedStates(documentName: documentName))
+        let count = states.numberOfItems
+        let saved = count > 0 ? (1...count).map { states.atIndex($0)?.booleanValue ?? false } : []
+        guard saved.indices.contains(keep - 1) else {
+            throw KeynoteError.slideOutOfRange(index: keep, count: saved.count)
+        }
+        let restore = KeynoteScripts.restoreSkippedStates(documentName: documentName, states: saved)
+        do {
+            try run(KeynoteScripts.skipAllExcept(documentName: documentName, keepIndex: keep, slideCount: saved.count))
+            try run(exportScript)
+        } catch {
+            _ = try? run(restore)
+            throw error
+        }
+        try run(restore)
+    }
+
     /// Maps an NSAppleScript error dictionary to a structured KeynoteError.
-    /// -1743 (errAEPrivilegeError, macOS 10.14+) and -1719 / -10004 are the
-    /// TCC / privilege family (che-logic-pro-mcp precedent); everything else
-    /// carries Keynote's own number + message.
+    /// -1743 (errAEEventNotPermitted, macOS 10.14+) and -10004
+    /// (errAEPrivilegeError) are the TCC / privilege family; everything else
+    /// carries Keynote's own number + message. -1719 is errAEIllegalIndex —
+    /// what a slide number past the end of the deck gives — and only means a
+    /// missing permission when the message says so.
     static func map(errorDict: NSDictionary?) -> KeynoteError {
         guard let errorDict else {
             return .scriptError(number: -1, message: "Script execution failed with no error detail")
         }
         let number = errorDict[NSAppleScript.errorNumber] as? Int ?? -1
         let message = errorDict[NSAppleScript.errorMessage] as? String ?? "Unknown AppleScript error"
-        if number == -1743 || number == -1719 || number == -10004
+        if number == -1743 || number == -10004
             || message.localizedCaseInsensitiveContains("not allowed")
             || message.localizedCaseInsensitiveContains("not authorized") {
             return .permissionDenied
