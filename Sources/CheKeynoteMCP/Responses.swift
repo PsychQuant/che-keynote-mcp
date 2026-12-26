@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// JSON tool-response helpers (family convention: JSON text content with
 /// stable field names; errors are isError text — never silent).

@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 // Entry point — Keynote MCP Server (drives Apple Keynote via in-process
 // NSAppleScript; see docs/applescript-boundary.md for the capability
@@ -19,4 +19,4 @@ if arguments.contains("--check-tcc") {
 }
 
 let server = await KeynoteMCPServer()
-try await server.run()
+await server.run()

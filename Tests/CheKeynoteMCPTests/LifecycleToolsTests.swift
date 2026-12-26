@@ -2,7 +2,7 @@
 // "v1 tool surface covers six categories with 25 tools" — lifecycle slice).
 
 import XCTest
-import MCP
+import CheMCPKit
 @testable import CheKeynoteMCP
 
 final class LifecycleToolsTests: XCTestCase {

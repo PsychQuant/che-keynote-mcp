@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// Content tools (6). Boundary note (design D5): shape fill color / slide
 /// background color / equation / hyperlink insertion are AppleScript
