@@ -62,7 +62,7 @@ actor KeynoteController {
     /// Executes AppleScript source in-process and returns the result
     /// descriptor. Throws `KeynoteError` with actionable messages.
     @discardableResult
-    func run(_ source: String) throws -> NSAppleEventDescriptor {
+    func run(_ source: String) throws -> sending NSAppleEventDescriptor {
         guard isKeynoteInstalled() else { throw KeynoteError.keynoteNotAvailable }
         var errorDict: NSDictionary?
         let script = NSAppleScript(source: source)

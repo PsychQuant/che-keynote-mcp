@@ -5,10 +5,11 @@
 
 import XCTest
 import PDFKit
-import MCP
+import CheMCPKit
 @testable import CheKeynoteMCP
 
-final class KeynoteIntegrationTests: XCTestCase {
+/// `@unchecked`: it has no state of its own.
+final class KeynoteIntegrationTests: XCTestCase, @unchecked Sendable {
 
     private func requireGate() throws {
         guard ProcessInfo.processInfo.environment["RUN_KEYNOTE_INTEGRATION"] == "1" else {

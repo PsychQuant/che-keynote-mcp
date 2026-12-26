@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// Presenter notes (2) + playback (2) + export (2). export_pdf/export_images
 /// implement single-slide export via the skipped-toggle technique with

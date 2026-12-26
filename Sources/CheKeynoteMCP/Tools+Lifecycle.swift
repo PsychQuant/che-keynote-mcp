@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// Presentation lifecycle tools (6). Thin wrappers — Keynote logic lives in
 /// KeynoteController / KeynoteScripts.

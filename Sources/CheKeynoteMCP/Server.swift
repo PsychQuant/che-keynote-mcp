@@ -1,11 +1,10 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// Keynote MCP server shell. Tool handlers are thin wrappers — all Keynote
 /// logic lives in `KeynoteController` (single actor, see design D2).
 actor KeynoteMCPServer {
     private let server: Server
-    private let transport: StdioTransport
     let controller = KeynoteController()
 
     static let serverInstructions = """
@@ -32,13 +31,12 @@ actor KeynoteMCPServer {
             instructions: Self.serverInstructions,
             capabilities: .init(tools: .init())
         )
-        self.transport = StdioTransport()
         await registerToolHandlers()
     }
 
-    func run() async throws {
-        try await server.start(transport: transport)
-        await server.waitUntilCompleted()
+    /// Serves standard input and output until the input ends, and then ends the process.
+    func run() async -> Never {
+        await StdioServer.run(server)
     }
 
     // MARK: - Tool registry (spec: 25 tools across six categories)
@@ -48,10 +46,10 @@ actor KeynoteMCPServer {
     var tools: [Tool] { Self.lifecycleTools + Self.slideTools + Self.contentTools + Self.notesPlaybackExportTools }
 
     private func registerToolHandlers() async {
-        await server.withMethodHandler(ListTools.self) { [tools] _ in
+        await server.setHandler(for: ListTools.self) { [tools] _, _ in
             ListTools.Result(tools: tools)
         }
-        await server.withMethodHandler(CallTool.self) { [weak self] params in
+        await server.setHandler(for: CallTool.self) { [weak self] params, _ in
             guard let self else {
                 return CallTool.Result(content: [.text("Error: server unavailable")], isError: true)
             }

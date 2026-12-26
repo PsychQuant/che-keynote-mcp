@@ -1,5 +1,5 @@
 import Foundation
-import MCP
+import CheMCPKit
 
 /// Slide CRUD tools (7). list_slides batches per design D4.
 extension KeynoteMCPServer {
